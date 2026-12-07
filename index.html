@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Home server → Linux migration plan</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --text: #e6e8ee; --muted: #9aa3b2;
+    --line: #2a2f3a; --accent: #6ea8fe; --ok: #4cc38a; --warn: #f0b44c; --bad: #ef6b6b; --code: #222733;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f7f8fa; --panel: #fff; --panel2: #f1f3f7; --text: #1b1f27; --muted: #5b6474;
+      --line: #dde1e8; --accent: #2a63d4; --ok: #1f8a57; --warn: #b7791f; --bad: #c53030; --code: #eef1f6; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); max-width: 1200px; margin: 0 auto; }
+  nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 28px 18px; border-right: 1px solid var(--line); }
+  nav .brand { font-weight: 700; margin-bottom: 4px; }
+  nav .sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
+  nav a { display: block; color: var(--muted); text-decoration: none; padding: 4px 8px; border-radius: 6px; font-size: 14px; }
+  nav a:hover { color: var(--text); background: var(--panel2); }
+  nav a.l2 { padding-left: 20px; font-size: 13px; }
+  .progress { margin: 18px 8px 0; font-size: 12px; color: var(--muted); }
+  .bar { height: 6px; background: var(--panel2); border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .bar > div { height: 100%; width: 0; background: var(--ok); transition: width .2s; }
+  main { padding: 36px 44px 120px; min-width: 0; }
+  h1 { font-size: 30px; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 22px; margin: 48px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 28px 0 8px; }
+  p, li { color: var(--text); }
+  .lede { color: var(--muted); margin: 0 0 20px; }
+  a { color: var(--accent); }
+  code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto; border: 1px solid var(--line); }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .table-wrap { overflow-x: auto; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 18px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  .card .v { font-weight: 600; margin-top: 4px; }
+  .callout { border-left: 4px solid var(--accent); background: var(--panel); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; }
+  .callout.warn { border-color: var(--warn); }
+  .callout.bad { border-color: var(--bad); }
+  .callout.ok { border-color: var(--ok); }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+  .pill.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+  .pill.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .pill.bad { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+  .pill.muted { background: var(--panel2); color: var(--muted); }
+  .phase { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 20px 14px; margin: 18px 0; }
+  .phase h3 { display: flex; align-items: center; gap: 10px; }
+  .phase .num { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-size: 14px; flex: none; }
+  ul.check { list-style: none; padding-left: 0; }
+  ul.check li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; }
+  ul.check input { margin-top: 5px; accent-color: var(--ok); flex: none; width: 16px; height: 16px; }
+  ul.check li.done > span { color: var(--muted); text-decoration: line-through; }
+  .matrix td:not(:first-child), .matrix th:not(:first-child) { text-align: center; }
+  .matrix .hl { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  footer { color: var(--muted); font-size: 13px; margin-top: 60px; }
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    nav { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+    main { padding: 24px 18px 80px; }
+  }
+  @media print { nav { display: none; } .layout { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="brand">Linux migration</div>
+  <div class="sub">M1 MacBook Pro home server</div>
+  <a href="#summary">Summary</a>
+  <a href="#inventory">1. What runs today</a>
+  <a href="#os">2. OS choice</a>
+  <a href="#risks">3. Risks to clear</a>
+  <a href="#testing">4. How to test</a>
+  <a href="#phases">5. Phases</a>
+  <a class="l2" href="#p0">0 · Dry run in a VM</a>
+  <a class="l2" href="#p1">1 · Prepare macOS</a>
+  <a class="l2" href="#p2">2 · Install</a>
+  <a class="l2" href="#p3">3 · Base server setup</a>
+  <a class="l2" href="#p4">4 · Cutover</a>
+  <a class="l2" href="#p5">5 · Soak test</a>
+  <a class="l2" href="#p6">6 · Ongoing</a>
+  <a href="#decisions">6. Open decisions</a>
+  <a href="#sources">Sources</a>
+  <div class="progress">Checklist progress: <span id="pct">0%</span>
+    <div class="bar"><div id="barfill"></div></div>
+    <div style="margin-top:6px">Saved in this browser only.</div>
+  </div>
+</nav>
+
+<main>
+<h1>Home server → Linux migration plan</h1>
+<p class="lede">Moving the always-on M1 MacBook Pro from macOS to Fedora Asahi Remix (Server). Inventory taken 22 Nov 2026. Draft for review.</p>
+
+<section id="summary">
+<div class="cards">
+  <div class="card"><div class="k">Machine</div><div class="v">MacBook Pro 13" M1 (2020)</div><div style="color:var(--muted);font-size:13px">MacBookPro17,1 · 16 GB RAM · 256 GB SSD · Wi-Fi only</div></div>
+  <div class="card"><div class="k">Target OS</div><div class="v">Fedora Asahi Remix 45: Server</div><div style="color:var(--muted);font-size:13px">Headless, Cockpit, dual-boot with macOS</div></div>
+  <div class="card"><div class="k">Services to move</div><div class="v">4 + Tailscale</div><div style="color:var(--muted);font-size:13px">Fantasy agent, Caddy, Rho, Rex</div></div>
+  <div class="card"><div class="k">Possible blocker</div><div class="v" style="color:var(--warn)">Rex arm64 Linux build</div><div style="color:var(--muted);font-size:13px">Not yet confirmed with superlogical</div></div>
+</div>
+<div class="callout">
+  <strong>The short version:</strong> Asahi is the only practical Linux on Apple Silicon, and the M1 is the chip it supports best. Most services move easily, because they become systemd user units. Three things decide whether this goes ahead: <strong>Rex having an arm64 Linux build</strong>, <strong>Playwright Chromium running on 16K memory pages</strong>, and the <strong>laptop staying stable with the lid closed</strong>. Test in a 16K-page VM first, then install, move one service at a time, and run a 1–2 week soak test with macOS kept as a fallback.
+</div>
+</section>
+
+<h2 id="inventory">1. What this machine runs today</h2>
+<p>It's a headless home server, reachable as the Tailscale node <code>server</code>.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Service</th><th>Today (macOS)</th><th>Network</th><th>On Linux</th></tr></thead>
+<tbody>
+<tr><td><strong>NBA fantasy agent</strong><br><span style="color:var(--muted);font-size:13px">fantasy-bot: Python/uv, Telegram bot, Playwright Chromium for ESPN login</span></td>
+<td>LaunchAgent <code>com.nba-fantasy-agent.bot</code></td><td><code>127.0.0.1:8090</code></td>
+<td><span class="pill ok">Mostly ready</span> The repo already has <code>deploy/linux/</code> (systemd user units, <code>install.sh</code>, lingering) and a cutover checklist. But <code>install.sh</code> is <strong>apt-only</strong>, so it needs a dnf path.</td></tr>
+<tr><td><strong>Caddy</strong><br><span style="color:var(--muted);font-size:13px">fantasy agent's mini app</span></td>
+<td>LaunchAgent <code>com.nba-fantasy-agent.caddy</code></td><td><code>127.0.0.1:8091</code> → Tailscale <strong>Funnel (public)</strong> on <code>:8443</code></td>
+<td><span class="pill ok">Easy</span> <code>deploy/linux/fantasy-caddy.service</code> (<code>install.sh --caddy</code>). Fedora packages <code>caddy</code>.</td></tr>
+<tr><td><strong>Rho server</strong><br><span style="color:var(--muted);font-size:13px">Node, pi extension, tmux relay</span></td>
+<td>LaunchAgent <code>dev.rho.server</code></td><td><code>127.0.0.1:3000</code> → Tailscale Serve <code>:443</code> (tailnet only)</td>
+<td><span class="pill ok">Easy</span> A systemd user unit. Node, pnpm and tmux are fine on arm64.</td></tr>
+<tr><td><strong>Rex server</strong><br><span style="color:var(--muted);font-size:13px">Rex Beta (superlogical); hosts Claude Code remote-control sessions</span></td>
+<td>LaunchAgent <code>local.rex-server</code> (binary inside the .app)</td><td>Unix socket → Tailscale Serve <code>:7297</code> (tailnet only)</td>
+<td><span class="pill warn">Unconfirmed</span> Needs a <strong>linux_arm64</strong> build. The macOS binary mentions <code>linux_amd64</code> but not arm64, which is a hint, not proof.</td></tr>
+<tr><td>Tailscale</td><td>Root daemon (Homebrew)</td><td>3 serve/funnel routes</td><td><span class="pill ok">Easy</span> Official Fedora repo, aarch64</td></tr>
+<tr><td>No-sleep</td><td>LaunchDaemon <code>homelab-power</code> → <code>~/.dotfiles/macos/homelab/no-sleep/apply.sh</code></td><td>–</td><td><span class="pill ok">Easy</span> logind + masked sleep targets</td></tr>
+<tr><td>Charge limit</td><td>BatFi</td><td>–</td><td><span class="pill ok">Easy</span> <code>asahi-battery</code> (80% limit)</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Not migrating:</strong> IB Gateway (not set up yet), desktop apps (Ghostty, Zen, Alfred, Rectangle, widgets), OrbStack (no containers in use) and Cronos (runs on Railway).</p>
+
+<h2 id="os">2. OS choice</h2>
+<p><strong>Fedora Asahi Remix 45, Server image</strong> (headless Fedora Server with Cockpit), installed from macOS with <code>curl https://alx.sh | sh</code>.</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Option</th><th>Verdict</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><strong>Fedora Asahi Remix: Server</strong></td><td><span class="pill ok">Recommended</span></td><td>The Asahi project's own flagship, so kernel and firmware fixes arrive there first. That matters more on a server you can't easily reach.</td></tr>
+<tr><td>Fedora Asahi Remix: Minimal</td><td><span class="pill muted">Alternative</span></td><td>Same base, without Cockpit.</td></tr>
+<tr><td>Ubuntu Asahi (console)</td><td><span class="pill muted">Not chosen</span></td><td>Would match the apt-based installer, but it's community-maintained and gets fixes later. Adding dnf to <code>install.sh</code> costs less.</td></tr>
+<tr><td>Arch Linux ARM / NixOS</td><td><span class="pill muted">Not chosen</span></td><td>More upkeep, or very hands-on. NixOS could come later, once the hardware is proven.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="callout"><strong>Why a laptop makes a decent server:</strong> the battery works as a built-in UPS. It powers on by itself when the charger is plugged in, so it recovers after the battery runs flat. Idle power is low, and 8 cores with 16 GB is plenty. The installer makes Linux the default boot.</div>
+<p>macOS has to stay installed, because its updates carry the firmware Asahi relies on. It's always a dual boot.</p>
+
+<h2 id="risks">3. Risks to clear before touching the disk</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th>#</th><th>Risk</th><th>Severity</th><th>Mitigation</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>Rex Linux arm64 build</strong></td><td><span class="pill bad">Blocker</span></td><td>Confirm with superlogical. Without a build, the options are FEX emulation (not ideal for a long-running service), keeping Rex on another machine, or waiting.</td></tr>
+<tr><td>2</td><td><strong>Playwright Chromium on 16K pages</strong>: Asahi kernels use 16K pages, and some arm64 binaries assume 4K (jemalloc-style breakage)</td><td><span class="pill warn">High</span></td><td>Fallback 1: Fedora's own <code>chromium</code> package (<code>executable_path=/usr/bin/chromium-browser</code>). Fallback 2: run the bot in <code>muvm</code> (a 4K-page microVM).</td></tr>
+<tr><td>3</td><td>Playwright <code>--with-deps</code> is apt-only</td><td><span class="pill muted">Low</span></td><td>Install the libraries with dnf, or use Fedora's <code>chromium</code>, which pulls in its own dependencies.</td></tr>
+<tr><td>4</td><td>Lid-closed stability: one unanswered Fedora forum report of an M1 MacBook Pro restarting now and then when plugged in with the lid closed</td><td><span class="pill warn">Medium</span></td><td>48-hour lid-closed soak test (Phase 5), or run it with the lid open.</td></tr>
+<tr><td>5</td><td>Wi-Fi only, no Ethernet port</td><td><span class="pill warn">Medium</span></td><td>USB-C Ethernet adapter (USB 3 works on Asahi). Strongly recommended.</td></tr>
+<tr><td>6</td><td>No remote console: a bad boot needs someone physically at the machine</td><td><span class="pill warn">Medium</span></td><td>Keep macOS bootable as recovery. Do kernel updates by hand, and only when you could get to the machine.</td></tr>
+<tr><td>7</td><td>Battery wear from always being plugged in</td><td><span class="pill muted">Low</span></td><td><code>asahi-battery</code> sets the 80% limit again at every boot (current kernels only accept 80 or 100).</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="testing">4. How to test before installing</h2>
+<p>A container isn't a good enough test. A <strong>VM running Fedora's <code>kernel-16k</code></strong> is the closest you can get without installing on the hardware.</p>
+<div class="table-wrap">
+<table class="matrix">
+<thead><tr><th>What it catches</th><th>Container</th><th>OrbStack Fedora machine</th><th class="hl">UTM Fedora VM + kernel-16k</th><th>Real Asahi install</th></tr></thead>
+<tbody>
+<tr><td>arm64 Linux builds (uv, Node, pnpm, Caddy, Rex)</td><td>✅</td><td>✅</td><td class="hl">✅</td><td>✅</td></tr>
+<tr><td>Fedora/dnf packaging</td><td>✅</td><td>✅</td><td class="hl">✅</td><td>✅</td></tr>
+<tr><td>systemd user units, lingering, restart on reboot</td><td>❌</td><td>✅</td><td class="hl">✅</td><td>✅</td></tr>
+<tr><td>Tailscale serve/Funnel setup</td><td>⚠️</td><td>✅</td><td class="hl">✅</td><td>✅</td></tr>
+<tr><td><strong>16K memory pages</strong> (Playwright Chromium, jemalloc)</td><td>❌</td><td>❌</td><td class="hl">✅</td><td>✅</td></tr>
+<tr><td>Asahi kernel, Wi-Fi, lid, battery, power-on after flat battery</td><td>❌</td><td>❌</td><td class="hl">❌</td><td>✅ (soak test)</td></tr>
+</tbody>
+</table>
+</div>
+<div class="callout warn"><strong>Not yet confirmed:</strong> whether a 16K guest kernel boots under UTM's hypervisor on M1. It should, and it takes about two minutes to check (<code>getconf PAGESIZE</code> → <code>16384</code>). If it doesn't boot, fall back to an OrbStack Fedora machine and leave the 16K check for the real install.</div>
+
+<h2 id="phases">5. Phases</h2>
+
+<div class="phase" id="p0">
+<h3><span class="num">0</span>Dry run in a VM <span class="pill ok">no risk</span></h3>
+<ul class="check">
+  <li><input type="checkbox"><span>Install UTM (<code>brew install --cask utm</code>). Create a Fedora Server aarch64 VM: Virtualize mode, 4 GB RAM, 4 cores, 30 GB disk.</span></li>
+  <li><input type="checkbox"><span><code>sudo dnf install kernel-16k kernel-16k-modules-extra</code>, reboot. <code>uname -r</code> ends in <code>+16k</code> and <code>getconf PAGESIZE</code> prints <code>16384</code>.</span></li>
+  <li><input type="checkbox"><span>Add a dnf branch to <code>deploy/linux/install.sh</code> and run it with a <strong>test Telegram bot token</strong> (two pollers on one token fight).</span></li>
+  <li><input type="checkbox"><span>ESPN login with Playwright's Chromium, then with Fedora's <code>chromium</code> as the fallback.</span></li>
+  <li><input type="checkbox"><span>Caddy (<code>install.sh --caddy</code>), Rho (<code>pnpm install</code> + serve unit), and the Rex Linux build if one exists.</span></li>
+  <li><input type="checkbox"><span>Join the tailnet as a throwaway node (e.g. <code>fedtest</code>) and recreate the three serve/Funnel routes.</span></li>
+  <li><input type="checkbox"><span>Reboot the VM. Everything comes back without anyone logging in.</span></li>
+</ul>
+</div>
+
+<div class="phase" id="p1">
+<h3><span class="num">1</span>Prepare macOS</h3>
+<ul class="check">
+  <li><input type="checkbox"><span><strong>Time Machine backup</strong> to an external drive.</span></li>
+  <li><input type="checkbox"><span><strong>Push code.</strong> <code>~/.dotfiles</code> had uncommitted changes. Check every repo:</span></li>
+</ul>
+<pre><code>for d in ~/dev/*/ ~/.dotfiles; do (cd "$d" &amp;&amp; [ -d .git ] &amp;&amp; s=$(git status --porcelain | wc -l) &amp;&amp; \
+  u=$(git log --branches --not --remotes --oneline | wc -l) &amp;&amp; [ $((s+u)) -gt 0 ] &amp;&amp; echo "$d: $s changed, $u unpushed"); done</code></pre>
+<ul class="check">
+  <li><input type="checkbox"><span><strong>Fantasy agent data</strong> (<code>data/</code>, ~691 MB): stop the bot, take a consistent SQLite copy (<code>sqlite3 data/agent.db ".backup agent.db.bak"</code>, not a plain file copy). Save <code>.env</code> and <code>data/auth.json</code> securely. Expect to redo the ESPN login (<code>browser-profile/</code> may not carry across operating systems).</span></li>
+  <li><input type="checkbox"><span><strong>Rho state:</strong> <code>~/.local/state/rho</code>, <code>~/.rho/bridges</code>, <code>~/.pi</code>. <strong>Rex state:</strong> <code>~/Library/Application Support/rex</code>.</span></li>
+  <li><input type="checkbox"><span><strong>Record the Tailscale routes</strong> with <code>tailscale serve status</code>: <code>/</code> → <code>127.0.0.1:3000</code> (Rho), <code>:7297</code> → Rex socket, <code>:8443</code> → <code>127.0.0.1:8091</code> (Funnel; the Telegram mini app URL depends on the <code>server</code> hostname).</span></li>
+  <li><input type="checkbox"><span><strong>Free up space:</strong> export iCloud Photos (Pictures ~17 GB) and anything personal. Then <code>tmutil deletelocalsnapshots /</code>, and run Disk Utility First Aid.</span></li>
+  <li><input type="checkbox"><span><strong>Plan the split:</strong> ~70–90 GB macOS (it keeps its used space + 38 GB free), <strong>~150 GB+ Linux</strong>.</span></li>
+</ul>
+</div>
+
+<div class="phase" id="p2">
+<h3><span class="num">2</span>Install <span class="pill muted">at the machine, lid open, on power</span></h3>
+<ul class="check">
+  <li><input type="checkbox"><span><code>curl https://alx.sh | sh</code> → resize macOS → <strong>Fedora Asahi Remix 45 → Server</strong>.</span></li>
+  <li><input type="checkbox"><span>Shut down, hold the power button, pick the new volume, and finish the recoveryOS step. Linux becomes the default boot.</span></li>
+  <li><input type="checkbox"><span>First boot: user, hostname, time zone, SSH. <code>sudo dnf upgrade --refresh</code>, reboot.</span></li>
+</ul>
+</div>
+
+<div class="phase" id="p3">
+<h3><span class="num">3</span>Base server setup</h3>
+<ul class="check">
+  <li><input type="checkbox"><span><strong>Tailscale</strong> from its Fedora repo. Before <code>tailscale up</code>, <strong>log out or remove the old macOS <code>server</code> node</strong> so the new one keeps the name, and the Funnel/mini-app URL stays the same. Optionally add <code>--ssh</code>.</span></li>
+  <li><input type="checkbox"><span><strong>Lid:</strong> <code>/etc/systemd/logind.conf</code> → <code>HandleLidSwitch=ignore</code>, <code>HandleLidSwitchExternalPower=ignore</code>, <code>HandleLidSwitchDocked=ignore</code>.</span></li>
+  <li><input type="checkbox"><span><strong>No sleep:</strong> <code>sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target</code></span></li>
+  <li><input type="checkbox"><span><strong>Battery:</strong> install <code>asahi-battery</code> and set the 80% limit. Check that <code>/sys/class/power_supply/macsmc-battery/charge_control_end_threshold</code> survives a reboot.</span></li>
+  <li><input type="checkbox"><span><strong>Auto power-on:</strong> leave the default (powers on when the charger connects). Don't set macOS <code>BootPreference</code>.</span></li>
+  <li><input type="checkbox"><span><strong>Updates:</strong> dnf-automatic for security updates to user-space packages only. Do kernel updates (<code>kernel-16k</code>, <code>asahi-*</code>) by hand.</span></li>
+  <li><input type="checkbox"><span><strong>Firewall:</strong> keep firewalld on. Every service binds to 127.0.0.1 or a socket, and only Tailscale publishes them.</span></li>
+  <li><input type="checkbox"><span><strong>Dotfiles:</strong> add <code>linux/homelab/</code> next to <code>macos/homelab/</code> (logind, battery, systemd bits).</span></li>
+</ul>
+</div>
+
+<div class="phase" id="p4">
+<h3><span class="num">4</span>Cutover, one service at a time</h3>
+<p style="color:var(--muted)">After each step, check it works over Tailscale from the other MacBook.</p>
+<ul class="check">
+  <li><input type="checkbox"><span><strong>Fantasy agent:</strong> restore <code>data/</code> + <code>.env</code> → <code>install.sh</code> (dnf) → <code>install.sh --caddy</code> → <code>loginctl enable-linger</code> → <code>--start</code>. Redo the ESPN login if needed. Then <code>tailscale funnel --bg --https=8443 http://127.0.0.1:8091</code>.</span></li>
+  <li><input type="checkbox"><span><strong>Rho:</strong> install from source or copy the deployed tree. Add a systemd user unit (<code>Restart=always</code>, same <code>RHO_*</code> variables). Then <code>tailscale serve --bg --https=443 http://127.0.0.1:3000</code>.</span></li>
+  <li><input type="checkbox"><span><strong>Rex:</strong> install the Linux build, use <code>rex server start</code> or a systemd unit, then <code>rex server tailscale</code> or <code>tailscale serve --bg --https=7297 unix:…/serve.sock</code>.</span></li>
+  <li><input type="checkbox"><span><strong>Stop macOS from coming back to life.</strong> Otherwise, when macOS boots for a firmware update, the old bot starts with stale data and answers Telegram. Run this as the last macOS step:</span></li>
+</ul>
+<pre><code>for l in com.nba-fantasy-agent.bot com.nba-fantasy-agent.caddy dev.rho.server local.rex-server; do
+  launchctl bootout gui/$(id -u)/$l
+  mkdir -p ~/Library/LaunchAgents.disabled
+  mv ~/Library/LaunchAgents/$l.plist ~/Library/LaunchAgents.disabled/
+done
+sudo tailscale logout</code></pre>
+<div class="callout warn">Never boot macOS between "Linux is live" and this cleanup.</div>
+</div>
+
+<div class="phase" id="p5">
+<h3><span class="num">5</span>Soak test <span class="pill muted">1–2 weeks</span></h3>
+<ul class="check">
+  <li><input type="checkbox"><span><code>sudo reboot</code>: all services come back without anyone logged in.</span></li>
+  <li><input type="checkbox"><span><strong>Run the battery flat, then plug the charger back in</strong>: it powers on and boots Linux.</span></li>
+  <li><input type="checkbox"><span>Lid closed for 48 hours or more. Check <code>journalctl -b -1</code> for unexpected restarts.</span></li>
+  <li><input type="checkbox"><span>The charge limit holds at 80% across reboots.</span></li>
+  <li><input type="checkbox"><span>Telegram bot + mini app work from outside the tailnet. Rho and Rex work from the phone and laptop.</span></li>
+</ul>
+</div>
+
+<div class="phase" id="p6">
+<h3><span class="num">6</span>Ongoing</h3>
+<p><strong>Firmware updates through macOS, done remotely:</strong></p>
+<pre><code>sudo asahi-bless --set-boot-macos --next -y &amp;&amp; sudo reboot</code></pre>
+<p><code>--next</code> boots macOS once, then the default returns to Linux. Turn on Remote Login (SSH) in macOS. A logged-out Tailscale won't let you reach it, so either keep macOS Tailscale logged in under a different name (e.g. <code>server-macos</code>) or do updates on the LAN.</p>
+<p><strong>Rollback (during the soak test):</strong> boot macOS (hold power → macOS), move the plists back, log Tailscale back in, and restore data from Linux. Remove the Asahi partitions only by following Asahi's partitioning guide. There's no uninstaller, and <strong>don't use Disk Utility</strong>.</p>
+</div>
+
+<h2 id="decisions">6. Open decisions</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Question</th><th>Status</th></tr></thead>
+<tbody>
+<tr><td>Does Rex have a <code>linux_arm64</code> server build?</td><td><span class="pill warn">Ask superlogical</span></td></tr>
+<tr><td>Set up the UTM 16K VM for the Phase 0 dry run?</td><td><span class="pill warn">Awaiting go-ahead</span></td></tr>
+<tr><td>Test Telegram bot token for the dry run</td><td><span class="pill warn">Needed</span></td></tr>
+<tr><td>Buy a USB-C Ethernet adapter</td><td><span class="pill muted">Recommended</span></td></tr>
+<tr><td>Run lid closed or lid open</td><td><span class="pill muted">Decide after soak test</span></td></tr>
+<tr><td>IB Gateway</td><td><span class="pill ok">Out of scope</span> (not set up; x86-only Linux build)</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="sources">Sources</h2>
+<ul>
+  <li><a href="https://asahilinux.org/docs/platform/feature-support/m1/">Asahi M1 feature support</a></li>
+  <li><a href="https://asahilinux.org/fedora/">Fedora Asahi Remix (Server/Minimal images)</a></li>
+  <li><a href="https://asahilinux.org/docs/project/faq/">Asahi FAQ (dual boot, no uninstaller, 38 GB rule)</a></li>
+  <li><a href="https://asahilinux.org/docs/sw/broken-software/">16K pages / broken software</a></li>
+  <li><a href="https://docs.fedoraproject.org/ca/fedora-asahi-remix/x86-support/">x86 apps via muvm/FEX</a></li>
+  <li><a href="https://docs.fedoraproject.org/nl/fedora-asahi-remix/deviations/">Fedora Asahi Remix deviations (16K default)</a></li>
+  <li><a href="https://discussion.fedoraproject.org/t/switch-to-the-kernel-16k-variant/87711">Switching to the kernel-16k variant</a></li>
+  <li><a href="https://discussion.fedoraproject.org/t/asahi-linux-in-utm/139638">Fedora in UTM on M1</a></li>
+  <li><a href="https://packages.fedoraproject.org/pkgs/asahi-scripts/asahi-battery">asahi-battery package</a></li>
+  <li><a href="https://discussion.fedoraproject.org/t/battery-charge-limit-reset-after-reboot/162506">Charge limit resets on reboot</a></li>
+  <li><a href="https://maniacx.github.io/Battery-Health-Charging/device-compatibility/apple-m-series">Accepted charge-limit values</a></li>
+  <li><a href="https://dyn.manpages.debian.org/trixie/asahi-bless/asahi-bless.1.en.html">asahi-bless man page</a></li>
+  <li><a href="https://github.com/AsahiLinux/asahi-installer/issues/244">Installer changes the default startup disk</a></li>
+  <li><a href="https://support.apple.com/120622">Apple: power on with lid or charger</a></li>
+</ul>
+
+<footer>Draft for review · based on an inventory taken 22 Nov 2026 · tailnet names and personal paths left out on purpose.</footer>
+</main>
+</div>
+<script>
+  const boxes = [...document.querySelectorAll('ul.check input')];
+  const KEY = 'linux-migration-checks';
+  const saved = JSON.parse(localStorage.getItem(KEY) || '[]');
+  function update() {
+    boxes.forEach(b => b.closest('li').classList.toggle('done', b.checked));
+    const pct = Math.round(100 * boxes.filter(b => b.checked).length / boxes.length);
+    document.getElementById('pct').textContent = pct + '%';
+    document.getElementById('barfill').style.width = pct + '%';
+    localStorage.setItem(KEY, JSON.stringify(boxes.map(b => b.checked)));
+  }
+  boxes.forEach((b, i) => { b.checked = !!saved[i]; b.addEventListener('change', update); });
+  update();
+</script>
+</body>
+</html>
