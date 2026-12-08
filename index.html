@@ -109,10 +109,10 @@
   <div class="card"><div class="k">Machine</div><div class="v">MacBook Pro 13" M1 (2020)</div><div style="color:var(--muted);font-size:13px">MacBookPro17,1 · 16 GB RAM · 256 GB SSD · Wi-Fi only</div></div>
   <div class="card"><div class="k">Target OS</div><div class="v">Fedora Asahi Remix 45: Server</div><div style="color:var(--muted);font-size:13px">Headless, Cockpit, dual-boot with macOS</div></div>
   <div class="card"><div class="k">Services to move</div><div class="v">4 + Tailscale</div><div style="color:var(--muted);font-size:13px">Fantasy agent, Caddy, Rho, Rex</div></div>
-  <div class="card"><div class="k">Possible blocker</div><div class="v" style="color:var(--warn)">Rex arm64 Linux build</div><div style="color:var(--muted);font-size:13px">Not yet confirmed with superlogical</div></div>
+  <div class="card"><div class="k">Main risk</div><div class="v" style="color:var(--warn)">16K memory pages</div><div style="color:var(--muted);font-size:13px">Rex now has an official ARM64 Linux server (1.0, Dec 2026)</div></div>
 </div>
 <div class="callout">
-  <strong>The short version:</strong> Asahi is the only practical Linux on Apple Silicon, and the M1 is the chip it supports best. Most services move easily, because they become systemd user units. Three things decide whether this goes ahead: <strong>Rex having an arm64 Linux build</strong>, <strong>Playwright Chromium running on 16K memory pages</strong>, and the <strong>laptop staying stable with the lid closed</strong>. Test in a 16K-page VM first, then install, move one service at a time, and run a 1–2 week soak test with macOS kept as a fallback.
+  <strong>The short version:</strong> Asahi is the only practical Linux on Apple Silicon, and the M1 is the chip it supports best. Most services move easily, because they become systemd user units. Rex was the one possible blocker. It went public on 3 Dec 2026 with an official Linux server for x86-64 and ARM64, including a Fedora RPM. What's left to prove: <strong>Playwright Chromium and the Rex server on 16K memory pages</strong>, and the <strong>laptop staying stable with the lid closed</strong>. Test in a 16K-page VM first, then install, move one service at a time, and run a 1–2 week soak test with macOS kept as a fallback.
 </div>
 </section>
 
@@ -133,7 +133,7 @@
 <td><span class="pill ok">Easy</span> A systemd user unit. Node, pnpm and tmux are fine on arm64.</td></tr>
 <tr><td><strong>Rex server</strong><br><span style="color:var(--muted);font-size:13px">Rex Beta (superlogical); hosts Claude Code remote-control sessions</span></td>
 <td>LaunchAgent <code>local.rex-server</code> (binary inside the .app)</td><td>Unix socket → Tailscale Serve <code>:7297</code> (tailnet only)</td>
-<td><span class="pill warn">Unconfirmed</span> Needs a <strong>linux_arm64</strong> build. The macOS binary mentions <code>linux_amd64</code> but not arm64, which is a hint, not proof.</td></tr>
+<td><span class="pill ok">Supported</span> Rex 1.0 (3 Dec 2026) ships an official Linux server for <strong>x86-64 and ARM64</strong>: an RPM via the dnf repo, plus systemd units. This machine still runs beta <code>0.1.0</code>, so upgrade the macOS side as well. The 16K-page behaviour is untested; check it in Phase 0.</td></tr>
 <tr><td>Tailscale</td><td>Root daemon (Homebrew)</td><td>3 serve/funnel routes</td><td><span class="pill ok">Easy</span> Official Fedora repo, aarch64</td></tr>
 <tr><td>No-sleep</td><td>LaunchDaemon <code>homelab-power</code> → <code>~/.dotfiles/macos/homelab/no-sleep/apply.sh</code></td><td>–</td><td><span class="pill ok">Easy</span> logind + masked sleep targets</td></tr>
 <tr><td>Charge limit</td><td>BatFi</td><td>–</td><td><span class="pill ok">Easy</span> <code>asahi-battery</code> (80% limit)</td></tr>
@@ -163,7 +163,7 @@
 <table>
 <thead><tr><th>#</th><th>Risk</th><th>Severity</th><th>Mitigation</th></tr></thead>
 <tbody>
-<tr><td>1</td><td><strong>Rex Linux arm64 build</strong></td><td><span class="pill bad">Blocker</span></td><td>Confirm with superlogical. Without a build, the options are FEX emulation (not ideal for a long-running service), keeping Rex on another machine, or waiting.</td></tr>
+<tr><td>1</td><td><strong>Rex on Linux arm64</strong>: <s>no build</s> official ARM64 server since 1.0. Its docs don't mention 16K pages or Asahi.</td><td><span class="pill muted">Low</span></td><td>Test it in the 16K VM (Phase 0). On Fedora, <code>sudo dnf remove Rex</code> first: Fedora's unrelated <code>Rex</code> package also owns <code>/usr/bin/rex</code>.</td></tr>
 <tr><td>2</td><td><strong>Playwright Chromium on 16K pages</strong>: Asahi kernels use 16K pages, and some arm64 binaries assume 4K (jemalloc-style breakage)</td><td><span class="pill warn">High</span></td><td>Fallback 1: Fedora's own <code>chromium</code> package (<code>executable_path=/usr/bin/chromium-browser</code>). Fallback 2: run the bot in <code>muvm</code> (a 4K-page microVM).</td></tr>
 <tr><td>3</td><td>Playwright <code>--with-deps</code> is apt-only</td><td><span class="pill muted">Low</span></td><td>Install the libraries with dnf, or use Fedora's <code>chromium</code>, which pulls in its own dependencies.</td></tr>
 <tr><td>4</td><td>Lid-closed stability: one unanswered Fedora forum report of an M1 MacBook Pro restarting now and then when plugged in with the lid closed</td><td><span class="pill warn">Medium</span></td><td>48-hour lid-closed soak test (Phase 5), or run it with the lid open.</td></tr>
@@ -200,7 +200,8 @@
   <li><input type="checkbox"><span><code>sudo dnf install kernel-16k kernel-16k-modules-extra</code>, reboot. <code>uname -r</code> ends in <code>+16k</code> and <code>getconf PAGESIZE</code> prints <code>16384</code>.</span></li>
   <li><input type="checkbox"><span>Add a dnf branch to <code>deploy/linux/install.sh</code> and run it with a <strong>test Telegram bot token</strong> (two pollers on one token fight).</span></li>
   <li><input type="checkbox"><span>ESPN login with Playwright's Chromium, then with Fedora's <code>chromium</code> as the fallback.</span></li>
-  <li><input type="checkbox"><span>Caddy (<code>install.sh --caddy</code>), Rho (<code>pnpm install</code> + serve unit), and the Rex Linux build if one exists.</span></li>
+  <li><input type="checkbox"><span>Caddy (<code>install.sh --caddy</code>), Rho (<code>pnpm install</code> + serve unit).</span></li>
+  <li><input type="checkbox"><span><strong>Rex:</strong> <code>curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh</code> (adds the dnf repo and installs <code>rex</code>). Then <code>rex server install</code> and check sessions, <code>rex cp</code>/<code>forward</code>, and Claude Code remote-control sessions work under a 16K kernel.</span></li>
   <li><input type="checkbox"><span>Join the tailnet as a throwaway node (e.g. <code>fedtest</code>) and recreate the three serve/Funnel routes.</span></li>
   <li><input type="checkbox"><span>Reboot the VM. Everything comes back without anyone logging in.</span></li>
 </ul>
@@ -252,7 +253,7 @@
 <ul class="check">
   <li><input type="checkbox"><span><strong>Fantasy agent:</strong> restore <code>data/</code> + <code>.env</code> → <code>install.sh</code> (dnf) → <code>install.sh --caddy</code> → <code>loginctl enable-linger</code> → <code>--start</code>. Redo the ESPN login if needed. Then <code>tailscale funnel --bg --https=8443 http://127.0.0.1:8091</code>.</span></li>
   <li><input type="checkbox"><span><strong>Rho:</strong> install from source or copy the deployed tree. Add a systemd user unit (<code>Restart=always</code>, same <code>RHO_*</code> variables). Then <code>tailscale serve --bg --https=443 http://127.0.0.1:3000</code>.</span></li>
-  <li><input type="checkbox"><span><strong>Rex:</strong> install the Linux build, use <code>rex server start</code> or a systemd unit, then <code>rex server tailscale</code> or <code>tailscale serve --bg --https=7297 unix:…/serve.sock</code>.</span></li>
+  <li><input type="checkbox"><span><strong>Rex:</strong> <code>sudo dnf remove Rex</code> (Fedora's unrelated package) → install script → <code>rex server install</code> (personal server, starts at boot, runs while logged out, no sudo). Copy <code>~/.config/rex/init.lua</code> and state. Then <code>rex server tailscale</code> or <code>tailscale serve --bg --https=7297 unix:…/serve.sock</code>. Alternative: the packaged <code>rex.socket</code>/<code>rex-login-server.socket</code> units (none are enabled by default).</span></li>
   <li><input type="checkbox"><span><strong>Stop macOS from coming back to life.</strong> Otherwise, when macOS boots for a firmware update, the old bot starts with stale data and answers Telegram. Run this as the last macOS step:</span></li>
 </ul>
 <pre><code>for l in com.nba-fantasy-agent.bot com.nba-fantasy-agent.caddy dev.rho.server local.rex-server; do
@@ -288,7 +289,7 @@ sudo tailscale logout</code></pre>
 <table>
 <thead><tr><th>Question</th><th>Status</th></tr></thead>
 <tbody>
-<tr><td>Does Rex have a <code>linux_arm64</code> server build?</td><td><span class="pill warn">Ask superlogical</span></td></tr>
+<tr><td>Does Rex have a <code>linux_arm64</code> server build?</td><td><span class="pill ok">Yes</span> official since 1.0 (3 Dec 2026); 16K-page behaviour to verify in Phase 0</td></tr>
 <tr><td>Set up the UTM 16K VM for the Phase 0 dry run?</td><td><span class="pill warn">Awaiting go-ahead</span></td></tr>
 <tr><td>Test Telegram bot token for the dry run</td><td><span class="pill warn">Needed</span></td></tr>
 <tr><td>Buy a USB-C Ethernet adapter</td><td><span class="pill muted">Recommended</span></td></tr>
@@ -314,9 +315,12 @@ sudo tailscale logout</code></pre>
   <li><a href="https://dyn.manpages.debian.org/trixie/asahi-bless/asahi-bless.1.en.html">asahi-bless man page</a></li>
   <li><a href="https://github.com/AsahiLinux/asahi-installer/issues/244">Installer changes the default startup disk</a></li>
   <li><a href="https://support.apple.com/120622">Apple: power on with lid or charger</a></li>
+  <li><a href="https://superlogical.com/rex/docs/linux/installation">Rex Linux installation (ARM64, RPM, systemd units)</a></li>
+  <li><a href="https://releases.sh/superlogical">Rex Server 1.0.0 / 1.0.1 releases</a></li>
+  <li><a href="https://zeli.app/story/50749139.md">Rex drops its waitlist</a></li>
 </ul>
 
-<footer>Draft for review · based on an inventory taken 22 Nov 2026 · tailnet names and personal paths left out on purpose.</footer>
+<footer>Draft for review · based on an inventory taken 22 Nov 2026 · Rex status updated 8 Dec 2026 · tailnet names and personal paths left out on purpose.</footer>
 </main>
 </div>
 <script>
